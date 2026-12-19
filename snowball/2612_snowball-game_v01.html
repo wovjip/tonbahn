@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schneeballbahn</title>
+<!-- Physics: Matter.js (MIT licence, open source), loaded from a public CDN -->
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<style>
+:root{--bg:#0e131d;--panel:#161d2b;--line:#2a3447;--text:#e9edf5;--muted:#8c97ad;--accent:#ff7096;--ice:#7fd3ff;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{padding:max(12px,env(safe-area-inset-top)) 12px 12px}
+.app{max-width:1200px;margin:0 auto;display:grid;gap:10px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:1.4rem;margin:0;letter-spacing:.01em}
+h1 span{color:var(--ice)}
+.stat{color:var(--muted);font-size:.95rem}
+.stat b{color:var(--text)}
+.spacer{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button,.btn{background:var(--panel);color:var(--text);border:0;padding:7px 12px;font:inherit;font-size:.9rem;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:#1a0d12;font-weight:600}
+.btn{border:1px solid var(--line);border-radius:999px}
+.stage{position:relative;width:100%;aspect-ratio:2/1;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,12,20,.62)}
+#overlay.hide{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 26px;max-width:440px;text-align:center}
+.card h2{margin:0 0 8px}
+.card p{color:var(--muted);margin:0 0 16px;line-height:1.45}
+.card button{background:var(--accent);color:#1a0d12;border:0;border-radius:999px;padding:10px 22px;font:inherit;font-weight:700;cursor:pointer}
+.hint{color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Schnee<span>ball</span>bahn</h1>
+    <div class="stat">Level <b id="lvl">1</b>/3</div>
+    <div class="stat">Bälle <b id="shots">3</b></div>
+    <div class="stat">Punkte <b id="score">0</b></div>
+    <div class="spacer"></div>
+    <div class="seg" id="music" title="Musik">
+      <button data-m="grow" class="on">Wachsend</button>
+      <button data-m="bg">Hintergrund</button>
+      <button data-m="off">Aus</button>
+    </div>
+    <button class="btn" id="sfx">Geräusche an</button>
+    <button class="btn" id="retry">Level neu</button>
+  </header>
+  <div class="stage">
+    <canvas id="c"></canvas>
+    <div id="overlay"><div class="card">
+      <h2 id="ovT">Schneeballbahn</h2>
+      <p id="ovP">Ziehe irgendwo auf dem Spielfeld nach hinten, ziele und lass los. Wirf die grimmigen Schneemänner um. Jeder Treffer lässt die Melodie wachsen.</p>
+      <button id="ovB">Los geht's</button>
+    </div></div>
+  </div>
+  <div class="hint">Musik „Wachsend“: Jeder umgeworfene Schneemann schaltet zwei neue Töne frei; nach und nach kommen Hi-Hat, Kick, Bass und Snare dazu. „Hintergrund“ spielt alles von Anfang an. Klänge nach Tonbahn.</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const {Engine, Bodies, Body, Composite, Events} = Matter;
+  const W = 1200, H = 600, G = 560;               // logical size, ground top
+  const ANCHOR = {x:190, y:455}, MAX_PULL = 110, LAUNCH = 0.16, BALL_R = 14, SM_R = 24;
+
+  /* ================= AUDIO (synth voices adapted from Tonbahn) ================= */
+  let ctx = null, master, musicBus, sfxBus, delayIn, noiseBuf;
+  let musicMode = 'grow', sfxOn = true, pops = 0;
+  const BPM = 96, STEPS = 32;
+  const SCALE = [0,3,5,7,10];                       // minor pentatonic, key A
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const laneMidi = (base, lane) => base + SCALE[lane % 5] + 12 * Math.floor(lane / 5);
+  // melody: [step, lane]; notes unlock in this order
+  const MEL = [[0,4],[2,3],[4,2],[6,3],[8,4],[11,5],[12,4],[14,2],[16,1],[18,2],[20,3],[22,1],[24,0],[27,2],[28,1],[30,0]];
+  const BASS = {0:0, 6:0, 10:0, 16:3, 22:3, 26:2, 30:2};
+  const KICK = [0,8,16,24,30], SNARE = [4,12,20,28];
+  const melFlash = new Array(MEL.length).fill(-9);
+  const unlocked = () => musicMode === 'bg' ? 16 : Math.min(16, 2 + 2 * pops);
+  const layerOn = need => musicMode === 'bg' || pops >= need;  // hat 2, kick 4, bass 6, snare 8
+
+  function initAudio(){
+    if (ctx){ if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.85; master.connect(comp);
+    musicBus = ctx.createGain(); musicBus.gain.value = 0.6; musicBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+    const delay = ctx.createDelay(2), fb = ctx.createGain(), wet = ctx.createGain(), damp = ctx.createBiquadFilter();
+    delay.delayTime.value = 60 / BPM / 4 * 3; fb.gain.value = 0.32; wet.gain.value = 0.28; damp.type = 'lowpass'; damp.frequency.value = 2800;
+    delayIn = ctx.createGain();
+    delayIn.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay); damp.connect(wet); wet.connect(comp);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = ctx.createBuffer(1, 1, 22050); src.connect(ctx.destination); src.start(0);
+    nextT = ctx.currentTime + 0.1; setInterval(scheduler, 25);
+  }
+  function env(g, t, peak, att, dec){
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec);
+  }
+  function noise(t, dur){ const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.start(t, Math.random() * 0.5); s.stop(t + dur); return s; }
+  function kick(t){
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+    env(g, t, 0.9, 0.003, 0.38); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.45);
+  }
+  function snare(t){
+    const n = noise(t, 0.25), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 1400; env(g, t, 0.45, 0.002, 0.17);
+    n.connect(hp); hp.connect(g); g.connect(musicBus);
+    const o = ctx.createOscillator(), g2 = ctx.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.08);
+    env(g2, t, 0.35, 0.002, 0.09); o.connect(g2); g2.connect(musicBus); o.start(t); o.stop(t + 0.15);
+  }
+  function hat(t, v){
+    const n = noise(t, 0.08), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 7600; env(g, t, v, 0.001, 0.045);
+    n.connect(hp); hp.connect(g); g.connect(musicBus);
+  }
+  function bass(t, f, dur){
+    const o = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), gs = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f;
+    lp.type = 'lowpass'; lp.Q.value = 7; lp.frequency.setValueAtTime(1100, t); lp.frequency.exponentialRampToValueAtTime(180, t + dur);
+    env(g, t, 0.36, 0.004, dur); env(gs, t, 0.3, 0.004, dur);
+    o.connect(lp); lp.connect(g); g.connect(musicBus); sub.connect(gs); gs.connect(musicBus);
+    o.start(t); sub.start(t); o.stop(t + dur + 0.05); sub.stop(t + dur + 0.05);
+  }
+  function lead(t, f, dur, bright, out, vol){
+    const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+    const cut = 700 + bright * 4200;
+    lp.frequency.setValueAtTime(cut * 1.6, t); lp.frequency.exponentialRampToValueAtTime(cut, t + 0.12);
+    env(g, t, vol || 0.2, 0.008, dur); lp.connect(g); g.connect(out); g.connect(delayIn);
+    [-7, 7].forEach(c => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); });
+    const sq = ctx.createOscillator(), gq = ctx.createGain(); sq.type = 'square'; sq.frequency.value = f * 0.5; gq.gain.value = 0.25;
+    sq.connect(gq); gq.connect(lp); sq.start(t); sq.stop(t + dur + 0.05);
+  }
+  /* --- music sequencer --- */
+  let nextT = 0, cur = 0;
+  function scheduler(){
+    const sd = 60 / BPM / 4;
+    while (nextT < ctx.currentTime + 0.12){
+      if (musicMode !== 'off') playStep(cur, nextT, sd);
+      nextT += sd; cur = (cur + 1) % STEPS;
+    }
+  }
+  function playStep(i, t, sd){
+    const n = unlocked();
+    MEL.forEach(([s, lane], idx) => { if (s === i && idx < n){ lead(t, mtof(laneMidi(69, lane)), sd * 1.6, 0.55, musicBus); melFlash[idx] = t; } });
+    if (layerOn(2) && i % 2 === 0) hat(t, i % 4 === 2 ? 0.2 : 0.12);
+    if (layerOn(4) && KICK.includes(i)) kick(t);
+    if (layerOn(6) && BASS[i] !== undefined) bass(t, mtof(laneMidi(45, BASS[i])), sd * 2.6);
+    if (layerOn(8) && SNARE.includes(i)) snare(t);
+  }
+  /* --- sound effects (snowballs) --- */
+  const sfxOk = () => ctx && sfxOn;
+  function whoosh(power){
+    if (!sfxOk()) return; const t = ctx.currentTime;
+    const n = noise(t, 0.45), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.setValueAtTime(400, t); bp.frequency.exponentialRampToValueAtTime(1800 + 1400 * power, t + 0.3);
+    env(g, t, 0.25 + 0.35 * power, 0.06, 0.35); n.connect(bp); bp.connect(g); g.connect(sfxBus);
+  }
+  let lastHit = 0;
+  function crunch(speed, bright){
+    if (!sfxOk()) return; const t = ctx.currentTime; if (t - lastHit < 0.05) return; lastHit = t;
+    const v = Math.min(1, speed / 14);
+    const n = noise(t, 0.18), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = bright ? 3200 : 900; env(g, t, 0.15 + 0.5 * v, 0.003, 0.12);
+    n.connect(lp); lp.connect(g); g.connect(sfxBus);
+    const o = ctx.createOscillator(), g2 = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(bright ? 260 : 120, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+    env(g2, t, 0.2 + 0.4 * v, 0.003, 0.14); o.connect(g2); g2.connect(sfxBus); o.start(t); o.stop(t + 0.2);
+  }
+  function popSound(newIdx){
+    if (!ctx) return; const t = ctx.currentTime;
+    if (sfxOn){
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+      env(g, t, 0.5, 0.004, 0.2); o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.25);
+    }
+    // bright "pling" of the freshly unlocked melody notes, one octave up
+    newIdx.forEach((idx, k) => lead(t + 0.06 + k * 0.09, mtof(laneMidi(81, MEL[idx][1])), 0.22, 0.9, sfxBus, 0.16));
+  }
+
+  /* ================= PHYSICS & LEVELS ================= */
+  let engine, world, ball = null, snowmen = [], shots = 0, score = 0, level = 0, state = 'menu', frames = 0, flyT = 0, still = 0, endT = 0;
+  const particles = [];
+  const box = (x, y, w, h) => Bodies.rectangle(x, y, w, h, {label:'ice', density:0.0015, friction:0.7, restitution:0.05, chamfer:{radius:2}, w, h});
+  const sm = (x, yBottom) => { const b = Bodies.circle(x, yBottom - SM_R, SM_R, {label:'snowman', density:0.0012, friction:0.8, restitution:0.1}); snowmen.push(b); return b; };
+  const LEVELS = [
+    {shots:3, build:() => [
+      box(780,G-50,20,100), box(880,G-50,20,100), box(830,G-110,150,20), sm(830,G-120),
+      box(1040,G-30,60,60), sm(1040,G-60), sm(960,G)]},
+    {shots:4, build:() => [
+      box(735,G-60,20,120), box(805,G-60,20,120), box(770,G-130,110,20), sm(770,G), sm(770,G-140),
+      box(935,G-80,20,160), box(1005,G-80,20,160), box(970,G-170,110,20), sm(970,G), sm(970,G-180)]},
+    {shots:5, build:() => [
+      box(760,G-50,20,100), box(860,G-50,20,100), box(960,G-50,20,100),
+      box(810,G-110,98,20), box(910,G-110,98,20), sm(810,G), sm(910,G),
+      box(812,G-170,20,100), box(908,G-170,20,100), box(860,G-230,140,20), sm(860,G-120), sm(860,G-240),
+      box(1030,G-40,20,80), sm(1090,G)]}
+  ];
+  function loadLevel(i){
+    level = i; snowmen = []; ball = null; particles.length = 0;
+    engine = Engine.create({positionIterations:10, velocityIterations:8}); world = engine.world;
+    Composite.add(world, Bodies.rectangle(W, G + 40, W * 3, 80, {isStatic:true, label:'ground', friction:0.9}));
+    Composite.add(world, LEVELS[i].build());
+    shots = LEVELS[i].shots; frames = 0; state = 'aim';
+    Events.on(engine, 'collisionStart', onCollide);
+    hud();
+  }
+  function onCollide(e){
+    e.pairs.forEach(p => {
+      const a = p.bodyA, b = p.bodyB;
+      const speed = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y);
+      if (frames < 60) return;                         // let towers settle first
+      [a, b].forEach(x => { if (x.label === 'snowman' && speed > 3.2) pop(x); });
+      if ((a.label === 'ball' || b.label === 'ball') && speed > 1.5) crunch(speed, a.label === 'ice' || b.label === 'ice');
+      else if (a.label === 'ice' && b.label === 'ice' && speed > 3) crunch(speed * 0.6, true);
+    });
+  }
+  function pop(b){
+    if (b.dead) return; b.dead = true;
+    Composite.remove(world, b);
+    const before = unlocked(); pops++; score += 100;
+    const after = unlocked(), fresh = []; for (let k = before; k < after; k++) fresh.push(k);
+    popSound(musicMode === 'off' ? [] : fresh);
+    for (let k = 0; k < 24; k++) particles.push({x:b.position.x, y:b.position.y - 15, vx:(Math.random() - .5) * 8, vy:-Math.random() * 7, life:1});
+    hud();
+  }
+  const alive = () => snowmen.filter(s => !s.dead);
+
+  /* ================= INPUT ================= */
+  const cv = document.getElementById('c'), g2 = cv.getContext('2d');
+  let drag = null;   // {sx, sy, px, py}
+  function toLogical(e){ const r = cv.getBoundingClientRect(); return {x:(e.clientX - r.left) / r.width * W, y:(e.clientY - r.top) / r.height * H}; }
+  function pull(){ if (!drag) return {x:0, y:0}; let dx = drag.px - drag.sx, dy = drag.py - drag.sy; const L = Math.hypot(dx, dy); if (L > MAX_PULL){ dx *= MAX_PULL / L; dy *= MAX_PULL / L; } return {x:dx, y:dy}; }
+  cv.addEventListener('pointerdown', e => {
+    initAudio(); if (state !== 'aim' || shots <= 0) return;
+    const p = toLogical(e); drag = {sx:p.x, sy:p.y, px:p.x, py:p.y}; cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const p = toLogical(e); drag.px = p.x; drag.py = p.y; });
+  cv.addEventListener('pointerup', () => {
+    if (!drag) return; const pl = pull(); drag = null;
+    const L = Math.hypot(pl.x, pl.y); if (L < 12) return;
+    ball = Bodies.circle(ANCHOR.x + pl.x, ANCHOR.y + pl.y, BALL_R, {label:'ball', density:0.006, frictionAir:0, restitution:0.25, friction:0.6});
+    Composite.add(world, ball); Body.setVelocity(ball, {x:-pl.x * LAUNCH, y:-pl.y * LAUNCH});
+    shots--; state = 'fly'; flyT = 0; still = 0; whoosh(L / MAX_PULL); hud();
+  });
+  cv.addEventListener('pointercancel', () => drag = null);
+
+  /* ================= UI ================= */
+  const $ = id => document.getElementById(id);
+  function hud(){ $('lvl').textContent = level + 1; $('shots').textContent = shots; $('score').textContent = score; }
+  function overlay(t, p, btn, fn){ $('ovT').textContent = t; $('ovP').textContent = p; $('ovB').textContent = btn; $('ovB').onclick = () => { initAudio(); $('overlay').classList.add('hide'); fn(); }; $('overlay').classList.remove('hide'); }
+  $('ovB').onclick = () => { initAudio(); $('overlay').classList.add('hide'); loadLevel(0); };
+  $('music').addEventListener('click', e => { const m = e.target.dataset.m; if (!m) return; initAudio(); musicMode = m; [...$('music').children].forEach(b => b.classList.toggle('on', b.dataset.m === m)); });
+  $('sfx').onclick = () => { sfxOn = !sfxOn; $('sfx').textContent = sfxOn ? 'Geräusche an' : 'Geräusche aus'; };
+  $('retry').onclick = () => { if (state !== 'menu'){ $('overlay').classList.add('hide'); loadLevel(level); } };
+
+  /* ================= GAME LOOP ================= */
+  function step(){
+    if (!engine || state === 'menu') return;
+    Engine.update(engine, 1000 / 60); frames++;
+    snowmen.forEach(s => {
+      if (s.dead) return;
+      const tilt = Math.abs(Math.atan2(Math.sin(s.angle), Math.cos(s.angle)));   // a snowman lying on its side counts as down
+      s.tipped = frames > 60 && tilt > 1.2 ? (s.tipped || 0) + 1 : 0;
+      if (s.tipped > 20 || s.position.y > H + 60 || s.position.x < -60 || s.position.x > W + 60) pop(s);
+    });
+    Composite.allBodies(world).forEach(b => { if (b.label === 'ice' && b.position.y > H + 200) Composite.remove(world, b); });
+    particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.3; p.life -= 0.02; });
+    for (let k = particles.length - 1; k >= 0; k--) if (particles[k].life <= 0) particles.splice(k, 1);
+    if (state === 'fly'){
+      flyT++;
+      still = ball.speed < 0.3 ? still + 1 : 0;
+      const gone = ball.position.x > W + 50 || ball.position.x < -50 || ball.position.y > H + 50;
+      if (!alive().length){ state = 'end'; endT = 0; }
+      else if (still > 40 || gone || flyT > 420){
+        if (gone) Composite.remove(world, ball);
+        if (shots > 0) state = 'aim'; else { state = 'end'; endT = 0; }
+      }
+    } else if (state === 'aim' && !alive().length){ state = 'end'; endT = 0; }
+    if (state === 'end' && ++endT === 70){
+      state = 'menu-wait';
+      if (!alive().length){
+        score += shots * 50; hud();
+        if (level < LEVELS.length - 1) overlay('Level ' + (level + 1) + ' geschafft!', 'Übrige Bälle bringen je 50 Punkte. Die Melodie hat jetzt ' + unlocked() + ' von 16 Tönen.', 'Weiter', () => loadLevel(level + 1));
+        else overlay('Alle Level geschafft!', 'Punkte: ' + score + '. Die Schneeballbahn spielt jetzt in voller Besetzung.', 'Von vorn', () => { score = 0; loadLevel(0); });
+      } else overlay('Keine Bälle mehr', (alive().length === 1 ? 'Ein Schneemann steht noch' : 'Noch ' + alive().length + ' Schneemänner stehen') + '. Die Melodie bleibt dir erhalten.', 'Nochmal', () => loadLevel(level));
+    }
+  }
+
+  /* ================= DRAWING ================= */
+  const flakes = Array.from({length:90}, () => ({x:Math.random() * W, y:Math.random() * H, r:Math.random() * 1.8 + .6, s:Math.random() * .6 + .3}));
+  function resize(){ const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  window.addEventListener('resize', resize); resize();
+  function drawSnowman(x, y, ang, angry){
+    const c = g2; c.save(); c.translate(x, y); c.rotate(ang);
+    const body = (cx, cy, r) => { const gr = c.createRadialGradient(cx - r * .35, cy - r * .35, r * .2, cx, cy, r); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#c9dcee'); c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); };
+    body(0, 0, SM_R); body(0, -34, 15);
+    c.fillStyle = '#1b1f27'; [-8, 2, 12].forEach(yy => { c.beginPath(); c.arc(0, yy - 4, 2.2, 0, 7); c.fill(); });
+    c.fillRect(-11, -62, 22, 14); c.fillRect(-16, -50, 32, 4);
+    c.fillStyle = '#b23b4e'; c.fillRect(-11, -52, 22, 3);
+    c.beginPath(); c.arc(-5, -37, 2, 0, 7); c.arc(5, -37, 2, 0, 7); c.fill();
+    c.strokeStyle = '#1b1f27'; c.lineWidth = 2.2; c.beginPath();
+    if (angry){ c.moveTo(-9, -44); c.lineTo(-2, -40); c.moveTo(9, -44); c.lineTo(2, -40); c.moveTo(-5, -27); c.quadraticCurveTo(0, -31, 5, -27); }
+    else { c.moveTo(-5, -29); c.quadraticCurveTo(0, -25, 5, -29); }
+    c.stroke();
+    c.fillStyle = '#f08a24'; c.beginPath(); const dir = angry ? -1 : 1; c.moveTo(0, -35); c.lineTo(16 * dir, -33); c.lineTo(0, -31); c.fill();
+    c.restore();
+  }
+  function draw(){
+    const c = g2, sx = cv.width / W; c.setTransform(sx, 0, 0, cv.height / H, 0, 0);
+    const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#0e131d'); sky.addColorStop(1, '#1f2c45'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.04)'; c.beginPath(); c.arc(1050, 90, 46, 0, 7); c.fill(); c.fillStyle = 'rgba(240,244,255,.85)'; c.beginPath(); c.arc(1050, 90, 30, 0, 7); c.fill();
+    c.fillStyle = '#e8f0fa'; c.fillRect(0, G, W, H - G); c.fillStyle = '#c4d4e8'; c.fillRect(0, G, W, 4);
+    // music bar (top left): 16 melody dots + layers
+    const now = ctx ? ctx.currentTime : 0, n = musicMode === 'off' ? 0 : unlocked();
+    c.font = '600 13px system-ui, sans-serif'; c.fillStyle = '#8c97ad'; c.fillText('MELODIE', 24, 30);
+    for (let k = 0; k < 16; k++){
+      const on = k < n, lit = on && now - melFlash[k] >= 0 && now - melFlash[k] < 0.18;
+      c.fillStyle = lit ? '#ffffff' : on ? '#ff7096' : '#2a3447';
+      c.beginPath(); c.arc(100 + k * 16, 25, lit ? 6 : 4.5, 0, 7); c.fill();
+    }
+    [['Hi-Hat',2,'#f3ab3c'],['Kick',4,'#f3ab3c'],['Bass',6,'#3fc9b5'],['Snare',8,'#f3ab3c']].forEach(([name, need, col], k) => {
+      c.fillStyle = musicMode !== 'off' && layerOn(need) ? col : '#2a3447'; c.fillText(name, 100 + k * 62, 50);
+    });
+    // slingshot back arm
+    c.strokeStyle = '#6b4a2b'; c.lineWidth = 9; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(190, G); c.lineTo(190, 495); c.lineTo(205, 455); c.stroke();
+    const pl = pull(), bx = ANCHOR.x + pl.x, by = ANCHOR.y + pl.y, aiming = state === 'aim' && shots > 0;
+    if (aiming){ c.strokeStyle = '#3a2a1a'; c.lineWidth = 4; c.beginPath(); c.moveTo(205, 455); c.lineTo(bx, by); c.stroke(); }
+    // bodies
+    (world ? Composite.allBodies(world) : []).forEach(b => {
+      if (b.label === 'ice'){
+        c.save(); c.translate(b.position.x, b.position.y); c.rotate(b.angle);
+        c.fillStyle = 'rgba(150,215,255,.72)'; c.strokeStyle = '#e6f6ff'; c.lineWidth = 1.5;
+        c.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); c.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        c.strokeStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.moveTo(-b.w / 2 + 4, -b.h / 2 + 4); c.lineTo(b.w / 2 - 6, -b.h / 2 + 4); c.stroke();
+        c.restore();
+      } else if (b.label === 'snowman') drawSnowman(b.position.x, b.position.y, b.angle, true);
+      else if (b.label === 'ball'){ c.fillStyle = '#ffffff'; c.beginPath(); c.arc(b.position.x, b.position.y, BALL_R, 0, 7); c.fill(); c.strokeStyle = '#b9cde3'; c.lineWidth = 1.5; c.stroke(); }
+    });
+    // trajectory preview + ball in sling
+    if (aiming){
+      if (drag && Math.hypot(pl.x, pl.y) > 12){
+        let x = bx, y = by, vx = -pl.x * LAUNCH, vy = -pl.y * LAUNCH; c.fillStyle = 'rgba(255,255,255,.55)';
+        for (let k = 1; k <= 26; k++){ vy += 0.278; x += vx; y += vy; if (k % 2 === 0){ c.beginPath(); c.arc(x, y, 2.4, 0, 7); c.fill(); } }
+      }
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(bx, by, BALL_R, 0, 7); c.fill(); c.strokeStyle = '#b9cde3'; c.lineWidth = 1.5; c.stroke();
+      c.strokeStyle = '#3a2a1a'; c.lineWidth = 4; c.beginPath(); c.moveTo(bx, by); c.lineTo(175, 455); c.stroke();
+    }
+    c.strokeStyle = '#7a5532'; c.lineWidth = 9; c.beginPath(); c.moveTo(190, 495); c.lineTo(175, 455); c.stroke();
+    // player snowman with scarf
+    drawSnowman(95, G - SM_R, 0, false);
+    c.fillStyle = '#ff7096'; c.fillRect(83, G - 48, 24, 5); c.fillRect(99, G - 48, 5, 15);
+    // remaining balls
+    for (let k = 0; k < shots - (aiming ? 1 : 0); k++){ c.fillStyle = '#ffffff'; c.beginPath(); c.arc(140 - k * 24, G + 22, 9, 0, 7); c.fill(); c.strokeStyle = '#b9cde3'; c.stroke(); }
+    // particles & snowfall
+    particles.forEach(p => { c.fillStyle = 'rgba(255,255,255,' + Math.max(0, p.life) + ')'; c.beginPath(); c.arc(p.x, p.y, 3.5, 0, 7); c.fill(); });
+    c.fillStyle = 'rgba(255,255,255,.7)';
+    flakes.forEach(f => { f.y += f.s; f.x += Math.sin(f.y * .02) * .3; if (f.y > G) { f.y = -5; f.x = Math.random() * W; } c.beginPath(); c.arc(f.x, f.y, f.r, 0, 7); c.fill(); });
+  }
+  let last = performance.now(), acc = 0;
+  function frame(t){
+    acc += Math.min(100, t - last); last = t;
+    while (acc >= 1000 / 60){ step(); acc -= 1000 / 60; }
+    draw(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__game = {load:i => { document.getElementById('overlay').classList.add('hide'); loadLevel(i); }, get state(){ return state; }, get pops(){ return pops; }, get alive(){ return alive().length; }, get shots(){ return shots; }};
+})();
+</script>
+</body>
+</html>
