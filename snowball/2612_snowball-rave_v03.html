@@ -71,7 +71,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
       <button data-m="off" data-i="off"></button>
     </div>
     <label class="vol"><span data-i="music"></span> <input type="range" id="vol" min="0" max="100" value="80"></label>
-    <label class="vol"><span data-i="style"></span> <select id="style"><option value="techno">Techno</option><option value="house">House</option><option value="hiphop">Hip-Hop</option></select></label>
+    <button class="btn" id="style" title="Stil wechseln / change style">Techno 1 · Acid</button>
     <button class="btn" id="sfx"></button>
     <button class="btn" id="lang" title="Sprache / Language">EN</button>
   </header>
@@ -105,22 +105,22 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 
   /* ================= TEXTS (German default, English switch) ================= */
   const T = {
-    de:{track:'Track', score:'Punkte', lives:'Leben', grow:'Wachsend', bg:'Hintergrund', off:'Aus', music:'Musik', sfxOn:'Geräusche an', sfxOff:'Geräusche aus', by:'von',
+    de:{track:'Track', score:'Punkte', lives:'Leben', grow:'Evolve', bg:'Voller Track', growTip:'Jeder Treffer entwickelt den Track weiter', off:'Aus', music:'Musik', sfxOn:'Geräusche an', sfxOff:'Geräusche aus', by:'von',
       start:'<ol><li><b>Laufen:</b> Pfeiltasten ← → oder den Finger unten hin und her ziehen.</li><li><b>Werfen:</b> Leertaste oder Finger <b>gedrückt halten</b> = Salve. Kurz tippen = ein Wurf.</li><li><b>Aufpassen:</b> Getroffene Schneemänner schweben manchmal ins Tal. Der rote Schatten zeigt, wo sie landen. Ab Track 3 werfen sie zurück.</li></ol><p>Jeder zerstörte Schneemann lässt die Musik wachsen.</p>',
       go:"Los geht's", pause:'Pause', pauseP:'<p>Das Spiel wartet auf dich.</p>', resume:'Weiter', overT:'Eingeschneit!', again:'Nochmal',
       overP:(w, sc, n) => '<p>Du hast Track ' + w + ' erreicht und ' + sc + ' Punkte gesammelt. Die Melodie hatte ' + n + ' von 16 Tönen.</p>',
       melody:'MELODIE', sweep:'16tel + Sweep', back:'Jetzt werfen sie zurück: ausweichen!', hint:'Leertaste halten = Salve  ·  ← →  laufen', hintTouch:'Finger halten = Salve  ·  ziehen = laufen',
       style:'Stil', helpBtn:'? Steuerung', helpT:'Steuerung',
-      help:'<p><b>Tastatur:</b> ← → oder A / D laufen · <b>Leertaste halten</b> = Salve · kurz drücken = ein Wurf · <b>P</b> oder <b>Esc</b> = Pause</p><p><b>Maus:</b> ins Spielfeld klicken und halten = Salve, dabei nach links oder rechts ziehen = laufen</p><p><b>Touch:</b> Finger halten und ziehen</p><h3>Gut zu wissen</h3><ul><li>Roter Schatten = dort landet ein fallender Schneemann</li><li>Ab Track 3 werfen sie zurück</li><li><b>DROP!</b> = ein neues Instrument kommt dazu</li><li>Musikstil oben wählbar: Techno, House, Hip-Hop</li></ul>',
+      help:'<p><b>Tastatur:</b> ← → oder A / D laufen · <b>Leertaste halten</b> = Salve · kurz drücken = ein Wurf · <b>P</b> oder <b>Esc</b> = Pause</p><p><b>Maus:</b> ins Spielfeld klicken und halten = Salve, dabei nach links oder rechts ziehen = laufen</p><p><b>Touch:</b> Finger halten und ziehen</p><h3>Gut zu wissen</h3><ul><li>Roter Schatten = dort landet ein fallender Schneemann</li><li>Ab Track 3 werfen sie zurück</li><li><b>DROP!</b> = ein neues Instrument kommt dazu</li><li><b>Evolve:</b> jeder Treffer entwickelt den Track weiter</li><li>Knopf <b>Techno 1–4</b> wechselt den Stil: Acid, Minimal, Hard, Melodic</li></ul>',
       gc:'Keine Cookies, keine persönlichen Daten. App zählt Besuche und Spielereignisse anonym mit GoatCounter.',
       browser:'Für Ton und flüssiges Spiel bitte einen aktuellen Browser verwenden (Chrome, Firefox, Safari, Edge).'},
-    en:{track:'Track', score:'Score', lives:'Lives', grow:'Growing', bg:'Background', off:'Off', music:'Music', sfxOn:'Sounds on', sfxOff:'Sounds off', by:'by',
+    en:{track:'Track', score:'Score', lives:'Lives', grow:'Evolve', bg:'Full track', growTip:'Every hit evolves the track', off:'Off', music:'Music', sfxOn:'Sounds on', sfxOff:'Sounds off', by:'by',
       start:'<ol><li><b>Move:</b> arrow keys ← → or drag your finger along the bottom.</li><li><b>Throw:</b> <b>hold</b> space or your finger for a salvo. A short tap throws once.</li><li><b>Watch out:</b> hit snowmen sometimes float down into the valley. The red shadow shows where they land. From track 3 on they throw back.</li></ol><p>Every snowman you destroy makes the music grow.</p>',
       go:"Let's go", pause:'Paused', pauseP:'<p>The game is waiting for you.</p>', resume:'Resume', overT:'Snowed in!', again:'Play again',
       overP:(w, sc, n) => '<p>You reached track ' + w + ' and scored ' + sc + ' points. The melody had ' + n + ' of 16 notes.</p>',
       melody:'MELODY', sweep:'16ths + Sweep', back:'Now they throw back: dodge!', hint:'hold space = salvo  ·  ← →  move', hintTouch:'hold finger = salvo  ·  drag = move',
       style:'Style', helpBtn:'? Controls', helpT:'Controls',
-      help:'<p><b>Keyboard:</b> ← → or A / D to move · <b>hold space</b> = salvo · short press = one throw · <b>P</b> or <b>Esc</b> = pause</p><p><b>Mouse:</b> click and hold on the field = salvo, drag left or right to move</p><p><b>Touch:</b> hold and drag your finger</p><h3>Good to know</h3><ul><li>Red shadow = a falling snowman lands there</li><li>From track 3 on they throw back</li><li><b>DROP!</b> = a new instrument joins</li><li>Pick the music style at the top: techno, house, hip-hop</li></ul>',
+      help:'<p><b>Keyboard:</b> ← → or A / D to move · <b>hold space</b> = salvo · short press = one throw · <b>P</b> or <b>Esc</b> = pause</p><p><b>Mouse:</b> click and hold on the field = salvo, drag left or right to move</p><p><b>Touch:</b> hold and drag your finger</p><h3>Good to know</h3><ul><li>Red shadow = a falling snowman lands there</li><li>From track 3 on they throw back</li><li><b>DROP!</b> = a new instrument joins</li><li><b>Evolve:</b> every hit evolves the track</li><li>The <b>Techno 1–4</b> button switches style: acid, minimal, hard, melodic</li></ul>',
       gc:'No cookies, no personal data. The app counts visits and game events anonymously with GoatCounter.',
       browser:'For sound and smooth play, please use a current browser (Chrome, Firefox, Safari, Edge).'}
   };
@@ -136,24 +136,26 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   }
 
   /* ================= AUDIO (synth voices adapted from Tonbahn) ================= */
-  let ctx = null, master, musicBus, sfxBus, delay, delayIn, noiseBuf;
+  let distCurve = null, ctx = null, master, musicBus, sfxBus, delay, delayIn, noiseBuf;
   let musicMode = 'grow', sfxOn = true, musicVol = 0.8, pops = 0, bpm = 122, kickBus, duck, sweep = 0;
   const STEPS = 32, SCALE = [0,3,5,7,10];       // A minor pentatonic
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   const laneMidi = (base, lane) => base + SCALE[lane % 5] + 12 * Math.floor(lane / 5);
   const MEL = [[0,4],[2,3],[4,2],[6,3],[8,4],[11,5],[12,4],[14,2],[16,1],[18,2],[20,3],[22,1],[24,0],[27,2],[28,1],[30,0]];
-  // techno: acid bass line in semitones above A1, null = rest (kick steps stay free)
-  // Music styles (after Tonbahn). One block each: tempo range, swing, 16-step kick and clap steps,
-  // hi-hat type, bass voice and bass line in semitones above A1 (null = rest). Add a style by copying a block.
+  // Music styles: four techno flavours. One block each: name, tempo range, swing, 16-step kick and clap steps,
+  // kick, clap, hi-hat, bass and melody voice, bass line in semitones above A1 (null = rest). Add a style by copying a block.
   const STYLES = {
-    techno:{bpm:[122, 134], swing:0, kick:[0,4,8,12], clap:[4,12], hat:'offbeat', bass:'acid',
+    techno1:{name:'Techno 1 · Acid', bpm:[122, 134], swing:0, kick:[0,4,8,12], kickV:'normal', clap:[4,12], clapV:'clap', hat:'offbeat', bass:'acid', mel:'stab',
       line:[null,0,12,0, null,0,7,0, null,0,12,3, null,0,7,10, null,0,12,0, null,0,7,0, null,0,12,15, null,12,10,7]},
-    house:{bpm:[118, 128], swing:0.18, kick:[0,4,8,12], clap:[4,12], hat:'offbeat', bass:'round',
-      line:[null,null,0,null, null,null,0,null, null,null,3,null, null,null,0,7]},
-    hiphop:{bpm:[86, 96], swing:0.32, kick:[0,3,7,10], clap:[4,12], hat:'eighths', bass:'sub',
-      line:[0,null,null,0, null,null,null,null, null,null,0,null, null,3,null,null]}
+    techno2:{name:'Techno 2 · Minimal', bpm:[124, 132], swing:0.08, kick:[0,4,8,12], kickV:'normal', clap:[3,11,14], clapV:'rim', hat:'sparse', bass:'sub', mel:'stab',
+      line:[null,null,0,null, null,null,null,0, null,null,0,null, null,3,null,null]},
+    techno3:{name:'Techno 3 · Hard', bpm:[132, 142], swing:0, kick:[0,4,8,12], kickV:'hard', clap:[4,12], clapV:'clap', hat:'offbeat', bass:'rough', mel:'stab',
+      line:[null,null,0,null, null,null,0,null, null,null,0,null, null,null,3,null]},
+    techno4:{name:'Techno 4 · Melodic', bpm:[126, 136], swing:0, kick:[0,4,8,12], kickV:'normal', clap:[4,12], clapV:'clap', hat:'offbeat', bass:'roll', mel:'arp',
+      line:[null,0,0,0, null,0,0,0, null,3,3,3, null,0,0,7]}
   };
-  let style = 'techno', nextStyle = null;
+  const STYLE_IDS = Object.keys(STYLES);
+  let style = 'techno1', nextStyle = null;
   try { const st = localStorage.getItem('snowballRave.style'); if (STYLES[st]) style = st; } catch (e) {}
   const LAYERS = [['Kick',0,'#f3ab3c'],['Hi-Hat',4,'#f3ab3c'],['Bass',8,'#3fc9b5'],['Clap',12,'#f3ab3c'],['sweep',16,'#3fc9b5']];
   const styleBpm = () => { const r = STYLES[style].bpm; return Math.min(r[1], r[0] + 2 * (wave - 1)); };
@@ -167,6 +169,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ctx = new AC();
+    distCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++){ const x = i / 511.5 - 1; distCurve[i] = Math.tanh(4 * x) / Math.tanh(4); }
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.connect(ctx.destination);
     master = ctx.createGain(); master.gain.value = 1; master.connect(comp);
     duck = ctx.createGain(); duck.connect(master);                       // sidechain "pump": ducks on every kick
@@ -201,9 +205,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     n.connect(f); f.connect(g); g.connect(out); return f;
   }
   const kickTimes = [];
-  function kick(t){
+  function kick(t, hard){
     kickTimes.push(t); if (kickTimes.length > 8) kickTimes.shift();
-    tone(t, 'sine', 150, 45, 0.32, 1.0, kickBus); noiseHit(t, 'highpass', 3000, 0.012, 0.25, kickBus);
+    if (hard){
+      // distorted kick plus a low rumble right after it
+      const o = ctx.createOscillator(), sh = ctx.createWaveShaper(), g = ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      sh.curve = distCurve; env(g, t, 0.75, 0.002, 0.3); o.connect(sh); sh.connect(g); g.connect(kickBus); o.start(t); o.stop(t + 0.4);
+      noiseHit(t + 0.07, 'lowpass', 140, 0.28, 0.55, kickBus);
+    } else tone(t, 'sine', 150, 45, 0.32, 1.0, kickBus);
+    noiseHit(t, 'highpass', 3000, 0.012, 0.25, kickBus);
     duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(0.3, t); duck.gain.linearRampToValueAtTime(1, t + 60 / bpm * 0.8);
   }
   const clap = t => [0, 0.011, 0.022].forEach((d, k) => { const f = noiseHit(t + d, 'bandpass', 1300, k === 2 ? 0.16 : 0.02, 0.5, musicBus); f.Q.value = 1.2; });
@@ -214,6 +225,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     lp.type = 'lowpass'; lp.Q.value = 13; lp.frequency.setValueAtTime(cut * 3, t); lp.frequency.exponentialRampToValueAtTime(cut, t + dur);
     env(g, t, 0.26, 0.004, dur); o.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
   }
+  const rim = t => { tone(t, 'triangle', 1700, 1500, 0.03, 0.3, musicBus); noiseHit(t, 'bandpass', 2600, 0.02, 0.25, musicBus); };
+  function roughBass(t, f, dur){
+    const o = ctx.createOscillator(), sh = ctx.createWaveShaper(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; sh.curve = distCurve;
+    lp.type = 'lowpass'; lp.Q.value = 4; lp.frequency.setValueAtTime(1400, t); lp.frequency.exponentialRampToValueAtTime(300, t + dur);
+    env(g, t, 0.22, 0.004, dur); o.connect(sh); sh.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
+  }
+  // melody as a quick rising arpeggio: note, fifth, octave
+  function arp(t, f, sd){ [1, 1.5, 2].forEach((m, k) => stab(t + k * sd * 0.5, f * m, 0.045)); }
   function roundBass(t, f, dur){
     const o = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = 'sawtooth'; o.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f;
@@ -255,17 +275,20 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   function playStep(i, t, sd){
     const n = unlocked();
     const S = STYLES[style], j = i % 16;
-    if (S.kick.includes(j)) kick(t);                                      // the kick always plays: the snowmen hop on it
-    MEL.forEach(([s, lane], idx) => { if (s === i && idx < n){ stab(t, mtof(laneMidi(57, lane)), 0.07); melFlash[idx] = t; } });
-    if (layerOn(4)){ if (S.hat === 'offbeat' && j % 4 === 2) hat(t, 0.22, true); else if (S.hat === 'eighths' && j % 2 === 0) hat(t, j % 4 ? 0.1 : 0.16, false); }
+    if (S.kick.includes(j)) kick(t, S.kickV === 'hard');                 // the kick always plays: the snowmen hop on it
+    MEL.forEach(([s, lane], idx) => { if (s === i && idx < n){ const f = mtof(laneMidi(57, lane)); if (S.mel === 'arp') arp(t, f, sd); else stab(t, f, 0.07); melFlash[idx] = t; } });
+    if (layerOn(4)){ if (S.hat === 'offbeat' && j % 4 === 2) hat(t, 0.22, true); else if (S.hat === 'sparse' && (j === 6 || j === 14)) hat(t, 0.12, false); }
     sweep += 0.012;
     const wide = layerOn(16), cut = wide ? 260 + 2200 * (0.5 + 0.5 * Math.sin(sweep)) : 300 + 500 * (0.5 + 0.5 * Math.sin(sweep * 1.7));
     const note = S.line[i % S.line.length];
     if (layerOn(8) && note !== null){
       const f = mtof(33 + note);
-      if (S.bass === 'acid') acid(t, f, sd * 0.9, cut); else if (S.bass === 'round') roundBass(t, f, sd * 1.6); else subBass(t, f, sd * 2.8);
+      if (S.bass === 'acid') acid(t, f, sd * 0.9, cut);
+      else if (S.bass === 'rough') roughBass(t, f, sd * 1.4);
+      else if (S.bass === 'roll') roundBass(t, f, sd * 0.8);
+      else subBass(t, f, sd * 1.4);
     }
-    if (layerOn(12) && S.clap.includes(j)) clap(t);
+    if (layerOn(12) && S.clap.includes(j)){ if (S.clapV === 'rim') rim(t); else clap(t); }
     if (wide && (S.hat !== 'offbeat' || j % 4 !== 2)) hat(t, i % 2 ? 0.07 : 0.12, false);
   }
   /* --- sound effects --- */
@@ -414,13 +437,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     $('sfx').textContent = t(sfxOn ? 'sfxOn' : 'sfxOff');
     $('lang').textContent = lang === 'de' ? 'EN' : 'DE';
     $('helpBody').innerHTML = t('help');
+    document.querySelector('#music [data-m=grow]').title = t('growTip');
     if (ovBuild) ovRender();
   }
   $('lang').onclick = e => { lang = lang === 'de' ? 'en' : 'de'; try { localStorage.setItem('snowballRave.lang', lang); } catch (err) {} applyLang(); if (lang === 'en') count('lang-en', true); e.target.blur(); };
-  $('style').value = style;
-  $('style').addEventListener('change', e => {
-    initAudio(); const v = e.target.value; if (!STYLES[v]) return;
+  $('style').textContent = STYLES[style].name;
+  $('style').addEventListener('click', e => {
+    initAudio();
+    const now = nextStyle || style, v = STYLE_IDS[(STYLE_IDS.indexOf(now) + 1) % STYLE_IDS.length];
     if (ctx) nextStyle = v; else { style = v; setTempo(styleBpm()); }
+    $('style').textContent = STYLES[v].name;
     try { localStorage.setItem('snowballRave.style', v); } catch (err) {}
     count('style-' + v, true); e.target.blur();
   });
