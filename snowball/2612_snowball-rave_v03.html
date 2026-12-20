@@ -105,7 +105,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 
   /* ================= TEXTS (German default, English switch) ================= */
   const T = {
-    de:{track:'Track', score:'Punkte', lives:'Leben', grow:'Evolve', bg:'Voller Track', growTip:'Jeder Treffer entwickelt den Track weiter', off:'Aus', music:'Musik', sfxOn:'Geräusche an', sfxOff:'Geräusche aus', by:'von',
+    de:{track:'Track', score:'Punkte', lives:'Leben', grow:'Evolve', bg:'Voller Track', growTip:'Jeder Treffer entwickelt den Track weiter', off:'Aus', music:'Volume', sfxOn:'Geräusche an', sfxOff:'Geräusche aus', by:'von',
       start:'<ol><li><b>Laufen:</b> Pfeiltasten ← → oder den Finger unten hin und her ziehen.</li><li><b>Werfen:</b> Leertaste oder Finger <b>gedrückt halten</b> = Salve. Kurz tippen = ein Wurf.</li><li><b>Aufpassen:</b> Getroffene Schneemänner schweben manchmal ins Tal. Der rote Schatten zeigt, wo sie landen. Ab Track 3 werfen sie zurück.</li></ol><p>Jeder zerstörte Schneemann lässt die Musik wachsen.</p>',
       go:"Los geht's", pause:'Pause', pauseP:'<p>Das Spiel wartet auf dich.</p>', resume:'Weiter', overT:'Eingeschneit!', again:'Nochmal',
       overP:(w, sc, n) => '<p>Du hast Track ' + w + ' erreicht und ' + sc + ' Punkte gesammelt. Die Melodie hatte ' + n + ' von 16 Tönen.</p>',
@@ -114,7 +114,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
       help:'<p><b>Tastatur:</b> ← → oder A / D laufen · <b>Leertaste halten</b> = Salve · kurz drücken = ein Wurf · <b>P</b> oder <b>Esc</b> = Pause</p><p><b>Maus:</b> ins Spielfeld klicken und halten = Salve, dabei nach links oder rechts ziehen = laufen</p><p><b>Touch:</b> Finger halten und ziehen</p><h3>Gut zu wissen</h3><ul><li>Roter Schatten = dort landet ein fallender Schneemann</li><li>Ab Track 3 werfen sie zurück</li><li><b>DROP!</b> = ein neues Instrument kommt dazu</li><li><b>Evolve:</b> jeder Treffer entwickelt den Track weiter</li><li>Knopf <b>Techno 1–4</b> wechselt den Stil: Acid, Minimal, Hard, Melodic</li></ul>',
       gc:'Keine Cookies, keine persönlichen Daten. App zählt Besuche und Spielereignisse anonym mit GoatCounter.',
       browser:'Für Ton und flüssiges Spiel bitte einen aktuellen Browser verwenden (Chrome, Firefox, Safari, Edge).'},
-    en:{track:'Track', score:'Score', lives:'Lives', grow:'Evolve', bg:'Full track', growTip:'Every hit evolves the track', off:'Off', music:'Music', sfxOn:'Sounds on', sfxOff:'Sounds off', by:'by',
+    en:{track:'Track', score:'Score', lives:'Lives', grow:'Evolve', bg:'Full track', growTip:'Every hit evolves the track', off:'Off', music:'Volume', sfxOn:'Sounds on', sfxOff:'Sounds off', by:'by',
       start:'<ol><li><b>Move:</b> arrow keys ← → or drag your finger along the bottom.</li><li><b>Throw:</b> <b>hold</b> space or your finger for a salvo. A short tap throws once.</li><li><b>Watch out:</b> hit snowmen sometimes float down into the valley. The red shadow shows where they land. From track 3 on they throw back.</li></ol><p>Every snowman you destroy makes the music grow.</p>',
       go:"Let's go", pause:'Paused', pauseP:'<p>The game is waiting for you.</p>', resume:'Resume', overT:'Snowed in!', again:'Play again',
       overP:(w, sc, n) => '<p>You reached track ' + w + ' and scored ' + sc + ' points. The melody had ' + n + ' of 16 notes.</p>',
@@ -136,7 +136,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   }
 
   /* ================= AUDIO (synth voices adapted from Tonbahn) ================= */
-  let distCurve = null, ctx = null, master, musicBus, sfxBus, delay, delayIn, noiseBuf;
+  let distCurve = null, softCurve = null, ctx = null, master, musicBus, sfxBus, delay, delayIn, noiseBuf;
   let musicMode = 'grow', sfxOn = true, musicVol = 0.8, pops = 0, bpm = 122, kickBus, duck, sweep = 0;
   const STEPS = 32, SCALE = [0,3,5,7,10];       // A minor pentatonic
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
@@ -162,20 +162,22 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   const melFlash = new Array(MEL.length).fill(-9);
   const unlocked = () => musicMode === 'bg' ? 16 : Math.min(16, 2 + pops);   // one new note per hit
   const layerOn = need => musicMode === 'bg' || pops >= need;
-  const musicGain = () => musicVol * 1.5;
+  const masterGain = () => musicVol * 1.25;   // the Volume slider sets the overall level (music and sounds)
+  const BASS = 0.67;                          // bass level, about a third below the earlier mix
 
   function initAudio(){
     if (ctx){ if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ctx = new AC();
-    distCurve = new Float32Array(1024);
+    distCurve = new Float32Array(1024); softCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++){ const x = i / 511.5 - 1; softCurve[i] = Math.tanh(2 * x) / Math.tanh(2); }
     for (let i = 0; i < 1024; i++){ const x = i / 511.5 - 1; distCurve[i] = Math.tanh(4 * x) / Math.tanh(4); }
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 1; master.connect(comp);
+    master = ctx.createGain(); master.gain.value = masterGain(); master.connect(comp);
     duck = ctx.createGain(); duck.connect(master);                       // sidechain "pump": ducks on every kick
-    musicBus = ctx.createGain(); musicBus.gain.value = musicGain(); musicBus.connect(duck);
-    kickBus = ctx.createGain(); kickBus.gain.value = musicGain(); kickBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.value = 1.2; musicBus.connect(duck);
+    kickBus = ctx.createGain(); kickBus.gain.value = 1.2; kickBus.connect(master);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8; sfxBus.connect(master);
     delay = ctx.createDelay(2); const fb = ctx.createGain(), wet = ctx.createGain(), damp = ctx.createBiquadFilter();
     fb.gain.value = 0.3; wet.gain.value = 0.3; damp.type = 'lowpass'; damp.frequency.value = 2800;
@@ -223,14 +225,14 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = 'sawtooth'; o.frequency.value = f;
     lp.type = 'lowpass'; lp.Q.value = 13; lp.frequency.setValueAtTime(cut * 3, t); lp.frequency.exponentialRampToValueAtTime(cut, t + dur);
-    env(g, t, 0.26, 0.004, dur); o.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
+    env(g, t, 0.26 * BASS, 0.004, dur); o.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
   }
   const rim = t => { tone(t, 'triangle', 1700, 1500, 0.03, 0.3, musicBus); noiseHit(t, 'bandpass', 2600, 0.02, 0.25, musicBus); };
   function roughBass(t, f, dur){
     const o = ctx.createOscillator(), sh = ctx.createWaveShaper(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.value = f; sh.curve = distCurve;
+    o.type = 'sawtooth'; o.frequency.value = f; sh.curve = softCurve;
     lp.type = 'lowpass'; lp.Q.value = 4; lp.frequency.setValueAtTime(1400, t); lp.frequency.exponentialRampToValueAtTime(300, t + dur);
-    env(g, t, 0.22, 0.004, dur); o.connect(sh); sh.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
+    env(g, t, 0.22 * BASS, 0.004, dur); o.connect(sh); sh.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
   }
   // melody as a quick rising arpeggio: note, fifth, octave
   function arp(t, f, sd){ [1, 1.5, 2].forEach((m, k) => stab(t + k * sd * 0.5, f * m, 0.045)); }
@@ -238,13 +240,13 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     const o = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = 'sawtooth'; o.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f;
     lp.type = 'lowpass'; lp.Q.value = 3; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(250, t + dur);
-    env(g, t, 0.3, 0.005, dur); o.connect(lp); sub.connect(lp); lp.connect(g); g.connect(musicBus);
+    env(g, t, 0.3 * BASS, 0.005, dur); o.connect(lp); sub.connect(lp); lp.connect(g); g.connect(musicBus);
     o.start(t); sub.start(t); o.stop(t + dur + 0.05); sub.stop(t + dur + 0.05);
   }
   function subBass(t, f, dur){
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
     o.frequency.setValueAtTime(f * 1.04, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
-    env(g, t, 0.55, 0.006, dur); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
+    env(g, t, 0.55 * BASS, 0.006, dur); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
   }
   function stab(t, f, vol){
     const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4;
@@ -463,7 +465,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   overlay(() => ['Snowball Rave', t('start'), t('go')], newGame);
   applyLang();
   $('music').addEventListener('click', e => { const m = e.target.dataset.m; if (!m) return; initAudio(); musicMode = m; count('mode-' + m, true); [...$('music').children].forEach(b => b.classList.toggle('on', b.dataset.m === m)); e.target.blur(); });
-  $('vol').addEventListener('input', e => { musicVol = e.target.value / 100; if (musicBus){ musicBus.gain.value = musicGain(); kickBus.gain.value = musicGain(); } });
+  $('vol').addEventListener('input', e => { musicVol = e.target.value / 100; if (master) master.gain.value = masterGain(); });
   $('sfx').onclick = e => { sfxOn = !sfxOn; $('sfx').textContent = t(sfxOn ? 'sfxOn' : 'sfxOff'); e.target.blur(); };
 
   /* ================= UPDATE ================= */
