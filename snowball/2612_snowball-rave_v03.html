@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Snowball Rave</title>
-<meta name="claude:search" content="Snowball Rave ist ein einfaches Shooter-Spiel im Winter: Unten läuft ein Schneemann hin und her und wirft Schneebälle in Salven auf grimmige Schneemänner mit Zylinder, Sombrero oder Basecap, die auf verschneiten Hangstufen wandern und im Takt der Bassdrum hopsen. Getroffene Schneemänner zersplittern oder schweben ins Tal. Jeder zerstörte Schneemann lässt den Track wachsen, wahlweise Techno, House oder Hip-Hop. Deutsch und Englisch, Steuerung per Pfeiltasten oder Finger.">
+<meta name="claude:search" content="Snowball Rave ist ein einfaches Shooter-Spiel im Winter: Unten läuft ein Schneemann hin und her und wirft Schneebälle in Salven auf grimmige, freche und zwinkernde Schneemänner und Schneefrauen mit Zylinder, Sombrero oder Basecap, die auf verschneiten Hangstufen wandern und im Takt der Bassdrum hopsen. Getroffene Schneemänner zersplittern oder schweben ins Tal. Jeder zerstörte Schneemann lässt den Track wachsen, wahlweise Techno, House oder Hip-Hop. Deutsch und Englisch, Steuerung per Pfeiltasten oder Finger.">
 <script data-goatcounter="https://wovjip.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <style>
 :root{--bg:#0e131d;--panel:#161d2b;--line:#2a3447;--text:#e9edf5;--muted:#8c97ad;--accent:#ff7096;--ice:#7fd3ff;color-scheme:dark}
@@ -296,6 +296,14 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   const keys = {};
   function newGame(){ count('start'); wave = 1; score = 0; lives = 3; pops = 0; combo = 0; hurtT = 0; fallers = []; debris = []; startWave(); }
   const HATS = ['top', 'tall', 'sombrero', 'cap'], CAPS = ['#3f7fd9', '#b23b4e', '#3fc9b5', '#f3ab3c'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const HAIR = ['#e2c15b', '#b5462f', '#b8c2d4'];                        // blond, red, silver
+  // about 20 % snowwomen (pout, cheeky or wink); snowmen are half grim, a quarter cheeky, a quarter winking
+  function character(){
+    if (Math.random() < 0.2) return {hair:pick(HAIR), mood:pick(['pout', 'cheeky', 'wink']), hat:pick(['none', 'bow', 'sombrero', 'cap']), fat:0.82 + Math.random() * 0.2};
+    const r = Math.random();
+    return {mood:r < .5 ? 'angry' : r < .75 ? 'cheeky' : 'wink', hat:pick(HATS), fat:0.82 + Math.random() * 0.45};
+  }
   function startWave(){
     const n = Math.min(12, 3 + wave);
     const rows = wave === 1 ? [2] : wave === 2 ? [1, 2] : [0, 1, 2];
@@ -304,7 +312,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     for (let i = 0; i < n; i++){
       const row = rows[i % rows.length];
       men.push({row, x:60 + Math.random() * (W - 120), dir:Math.random() < .5 ? -1 : 1, v:base * (0.8 + Math.random() * 0.4), ph:Math.random() * 6, hp:2 + Math.floor((wave - 1) / 2), shake:0,
-        fat:0.82 + Math.random() * 0.45, hat:HATS[Math.floor(Math.random() * HATS.length)], capCol:CAPS[Math.floor(Math.random() * CAPS.length)]});
+        capCol:pick(CAPS), noseA:(Math.random() - .5) * 0.5, noseL:0.7 + Math.random() * 0.6, ...character()});
+      men[men.length - 1].nd = men[men.length - 1].dir;
     }
     setTempo(styleBpm());
     if ([2, 3, 5, 8].includes(wave)) count('track-' + wave, true);
@@ -336,7 +345,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     sHit(fresh, power);
     if (Math.random() < Math.min(0.5, 0.12 + 0.06 * (wave - 1))){
       // the snowman topples off its terrace and falls into the valley
-      fallers.push({x:m.x, y, vx:(Math.random() - .5) * 1.5, vy:-3, rot:0, vr:0, t:0, s, dir:m.dir, fat:m.fat, hat:m.hat, capCol:m.capCol}); sFall();
+      fallers.push({x:m.x, y, vx:(Math.random() - .5) * 1.5, vy:-3, rot:0, vr:0, t:0, s, dir:m.dir, nd:m.nd, fat:m.fat, hat:m.hat, capCol:m.capCol, mood:m.mood, hair:m.hair, noseA:m.noseA, noseL:m.noseL}); sFall();
       burst(m.x, y - 40 * s, s, power * 0.4, false);
     } else burst(m.x, y - 30 * s, s, power, true, m);
     if (combo > 1) popups.push({x:m.x, y:y - 90 * s, t:60, text:'Combo ×' + combo});
@@ -354,7 +363,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
       debris.push({kind:'snow', x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp - 3, rot:Math.random() * 6, vr:(Math.random() - .5) * .4, r:(4 + Math.random() * 9) * s, life:1});
     }
     if (full){
-      debris.push({kind:'hat', hat:look ? look.hat : 'top', capCol:look && look.capCol, x, y:y - 30 * s, vx:(Math.random() - .5) * 6, vy:-7 - power * 2, rot:0, vr:(Math.random() - .5) * .5, r:s, life:1});
+      if (!look || look.hat !== 'none') debris.push({kind:'hat', hat:look ? look.hat : 'top', capCol:look && look.capCol, x, y:y - 30 * s, vx:(Math.random() - .5) * 6, vy:-7 - power * 2, rot:0, vr:(Math.random() - .5) * .5, r:s, life:1});
       debris.push({kind:'carrot', x, y:y - 20 * s, vx:(Math.random() - .5) * 8, vy:-5, rot:0, vr:(Math.random() - .5) * .6, r:s, life:1});
       for (let k = 0; k < 3; k++) debris.push({kind:'coal', x, y, vx:(Math.random() - .5) * 8, vy:-Math.random() * 6, rot:0, vr:0, r:2.5 * s, life:1});
     }
@@ -475,7 +484,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     men.forEach(m => {
       if (m.dead) return;
       if (m.shake > 0) m.shake--;
-      m.x += m.dir * m.v; m.ph += 0.15 * m.v;
+      m.x += m.dir * m.v; m.ph += 0.15 * m.v; m.nd += (m.dir - m.nd) * 0.15;   // nose swings round when turning
       if (m.x < 30 || m.x > W - 30){ m.dir *= -1; m.x = Math.max(30, Math.min(W - 30, m.x)); }
       if (wave >= 4 && Math.random() < 0.004) m.dir *= -1;
     });
@@ -519,6 +528,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
   addEventListener('resize', resize); resize();
   function circle(x, y, r, fill){ g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
   function drawHat(type, band, dir, capCol){
+    if (type === 'none') return;
+    if (type === 'bow'){ g.fillStyle = '#ff7096'; g.beginPath(); g.moveTo(6, -66); g.lineTo(-2, -73); g.lineTo(-2, -61); g.closePath(); g.moveTo(6, -66); g.lineTo(14, -73); g.lineTo(14, -61); g.closePath(); g.fill(); circle(6, -66, 2.6, '#d94f78'); return; }
     if (type === 'tall'){ g.fillStyle = '#1b1f27'; g.fillRect(-10, -101, 20, 32); g.fillRect(-15, -71, 30, 4); g.fillStyle = band; g.fillRect(-10, -74, 20, 3); }
     else if (type === 'sombrero'){
       g.fillStyle = '#d9a441'; g.beginPath(); g.ellipse(0, -70, 32, 6, 0, 0, 7); g.fill();
@@ -537,14 +548,60 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     kickTimes.forEach(k => { if (k <= now && k > last) last = k; });
     const dt = now - last; return dt < 0.22 ? Math.sin(dt / 0.22 * Math.PI) * 7 : 0;
   }
+  function hairBack(col){
+    g.fillStyle = col; g.beginPath(); g.moveTo(-15, -62);
+    g.bezierCurveTo(-20, -54, -21, -46, -18, -40); g.quadraticCurveTo(-14, -43, -11, -40); g.lineTo(11, -40); g.quadraticCurveTo(14, -43, 18, -40);
+    g.bezierCurveTo(21, -46, 20, -54, 15, -62); g.closePath(); g.fill();
+  }
+  function hairFront(col){
+    g.fillStyle = col; g.beginPath(); g.moveTo(-15, -56); g.bezierCurveTo(-16, -72, 16, -74, 15, -56);
+    g.quadraticCurveTo(9, -64, 2, -60); g.quadraticCurveTo(-5, -65, -15, -56); g.fill();
+  }
+  // faces: angry, cheeky, wink, pout (snowwomen), happy (player); fem adds lashes, blush and lipstick
+  function face(mood, fem, nd, noseA, noseL){
+    const ink = '#1b1f27', side = nd < 0 ? -1 : 1;
+    g.strokeStyle = ink; g.lineWidth = 2; g.lineCap = 'round';
+    if (mood === 'pout'){ circle(-4, -58.5, 2, ink); circle(6, -58.5, 2, ink); }
+    else if (mood === 'wink'){ circle(5, -57, 2, ink); g.beginPath(); g.moveTo(-8, -57); g.quadraticCurveTo(-5, -55, -2, -57); g.stroke(); }
+    else { circle(-5, -57, 2, ink); circle(5, -57, 2, ink); }
+    if (fem){
+      g.lineWidth = 1.1; g.beginPath();
+      [[-5, -1], [5, 1]].forEach(([x, k]) => { if (mood === 'wink' && x < 0) return; g.moveTo(x + 1.6 * k, -58.4); g.lineTo(x + 3.2 * k, -59.8); g.moveTo(x + 0.6 * k, -58.9); g.lineTo(x + 1.6 * k, -60.6); });
+      g.stroke();
+      g.fillStyle = 'rgba(255,112,150,.35)'; g.beginPath(); g.arc(-9, -51, 3, 0, 7); g.arc(9, -51, 3, 0, 7); g.fill();
+    }
+    g.lineWidth = fem ? 1.4 : 2; g.beginPath();
+    if (mood === 'angry'){ g.moveTo(-9, -63); g.lineTo(-2, -59); g.moveTo(9, -63); g.lineTo(2, -59); }
+    else if (mood === 'cheeky'){ g.moveTo(-9, -62); g.quadraticCurveTo(-5, -67, -1, -63); g.moveTo(2, -61); g.lineTo(9, -62); }
+    else if (mood === 'pout'){ g.moveTo(-8, -63); g.lineTo(-2, -64); g.moveTo(2, -65); g.quadraticCurveTo(6, -67, 9, -64); }
+    else if (mood === 'wink'){ g.moveTo(2, -62); g.lineTo(9, -63); }
+    g.stroke();
+    const lip = fem ? '#d62f5a' : ink;
+    g.strokeStyle = lip; g.lineWidth = fem ? 3 : 2; g.beginPath();
+    if (mood === 'pout'){ g.fillStyle = lip; g.ellipse(3, -47.5, 3.6, 3, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(2.2, -48.6, 1.3, .8, 0, 0, 7); g.fill(); }
+    else {
+      if (mood === 'angry'){ g.moveTo(-5, -46); g.quadraticCurveTo(0, -50, 5, -46); }
+      else if (mood === 'cheeky'){ g.moveTo(-6, -48); g.quadraticCurveTo(1, -46, 7, -51); }
+      else if (mood === 'wink'){ g.moveTo(-6, -49); g.quadraticCurveTo(0, -43, 6, -49); }
+      else { g.moveTo(-5, -48); g.quadraticCurveTo(0, -44, 5, -48); }
+      g.stroke();
+      if (mood === 'cheeky' && !fem) circle(5, -48, 2.2, '#ff7096');
+    }
+    // carrot: follows the walking direction, with its own angle (up = snooty, down = glum) and length
+    const L = 13 * noseL;
+    g.fillStyle = '#f08a24'; g.beginPath(); g.moveTo(0, -55); g.lineTo(L * nd, -53 - L * noseA * side); g.lineTo(0, -51); g.fill();
+    if (Math.abs(nd) < 0.35) circle(0, -53, 2.4, '#f08a24');               // seen from the front while turning
+  }
   function snowman(x, y, s, mood, dir, bob, arm, o){
     o = o || {}; const fat = o.fat || 1, hop = o.hop || 0;
     g.save(); g.translate(x, y); g.scale(s, s);
     g.fillStyle = 'rgba(0,0,0,' + (0.22 - hop * 0.012) + ')'; g.beginPath(); g.ellipse(0, 1, 22 * fat - hop, 5, 0, 0, 7); g.fill();
     g.translate(0, -hop); g.rotate(Math.sin(bob) * 0.06); g.scale(1, 1 + hop * 0.008);
     const ball = (cy, r) => { const gr = g.createRadialGradient(-r * .35, cy - r * .35, r * .2, 0, cy, r); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#c6d8ec'); circle(0, cy, r, gr); };
+    if (o.hair) hairBack(o.hair);
     g.save(); g.scale(fat, 1); ball(-22, 22); g.restore();
     g.save(); g.scale(1 + (fat - 1) * 0.35, 1); ball(-54, 14); g.restore();
+    if (o.hair) hairFront(o.hair);
     const ax = 18 * fat;
     g.strokeStyle = '#6b4a2b'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
     g.moveTo(-ax, -30); g.lineTo(-ax - 16, -42 + Math.sin(bob) * 4);
@@ -552,14 +609,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     g.stroke();
     if (arm > 0) circle(ax + 9, -66, 8, '#fff');
     [-14, -24, -34].forEach(yy => circle(0, yy, 2.2, '#1b1f27'));
-    circle(-5, -57, 2, '#1b1f27'); circle(5, -57, 2, '#1b1f27');
-    g.strokeStyle = '#1b1f27'; g.lineWidth = 2; g.beginPath();
-    if (mood === 'angry'){ g.moveTo(-9, -63); g.lineTo(-2, -59); g.moveTo(9, -63); g.lineTo(2, -59); g.moveTo(-5, -46); g.quadraticCurveTo(0, -50, 5, -46); }
-    else { g.moveTo(-5, -48); g.quadraticCurveTo(0, -44, 5, -48); }
-    g.stroke();
-    g.fillStyle = '#f08a24'; g.beginPath(); g.moveTo(0, -55); g.lineTo(13 * dir, -53); g.lineTo(0, -51); g.fill();
-    drawHat(o.hat || 'top', mood === 'angry' ? '#b23b4e' : '#3fc9b5', dir, o.capCol);
-    if (mood !== 'angry'){ g.fillStyle = '#ff7096'; g.fillRect(-13, -43, 26, 6); g.fillRect(4, -43, 6, 17); }
+    const nd = o.nd !== undefined ? o.nd : dir;
+    face(o.mood || mood, !!o.hair, nd, o.noseA || 0, o.noseL || 1);
+    drawHat(o.hat || 'top', mood === 'happy' ? '#3fc9b5' : '#b23b4e', nd < 0 ? -1 : 1, o.capCol);
+    if (mood === 'happy'){ g.fillStyle = '#ff7096'; g.fillRect(-13, -43, 26, 6); g.fillRect(4, -43, 6, 17); }
     g.restore();
   }
   function terrace(y, i){
@@ -580,7 +633,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     const hop = hopNow();
     ROWS.forEach((y, i) => {
       terrace(y, i);
-      men.forEach(m => { if (!m.dead && m.row === i) snowman(m.x + (m.shake ? (Math.random() - .5) * 5 : 0), y, ROW_SCALE[i], 'angry', m.dir, m.ph, 0, {fat:m.fat, hat:m.hat, capCol:m.capCol, hop}); });
+      men.forEach(m => { if (!m.dead && m.row === i) snowman(m.x + (m.shake ? (Math.random() - .5) * 5 : 0), y, ROW_SCALE[i], 'angry', m.dir, m.ph, 0, {fat:m.fat, hat:m.hat, capCol:m.capCol, mood:m.mood, hair:m.hair, nd:m.nd, noseA:m.noseA, noseL:m.noseL, hop}); });
     });
     // valley and ground
     g.fillStyle = '#22314d'; g.fillRect(0, ROWS[2] + 26, W, GROUND - ROWS[2] - 26);
