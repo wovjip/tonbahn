@@ -109,19 +109,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
       start:'<ol><li><b>Laufen:</b> Pfeiltasten ← → oder den Finger unten hin und her ziehen.</li><li><b>Werfen:</b> Leertaste oder Finger <b>gedrückt halten</b> = Salve. Kurz tippen = ein Wurf.</li><li><b>Aufpassen:</b> Getroffene Schneemänner schweben manchmal ins Tal. Der rote Schatten zeigt, wo sie landen. Ab Track 3 werfen sie zurück.</li></ol><p>Jeder zerstörte Schneemann lässt die Musik wachsen.</p>',
       go:"Los geht's", pause:'Pause', pauseP:'<p>Das Spiel wartet auf dich.</p>', resume:'Weiter', overT:'Eingeschneit!', again:'Nochmal',
       overP:(w, sc, n) => '<p>Du hast Track ' + w + ' erreicht und ' + sc + ' Punkte gesammelt. Die Melodie hatte ' + n + ' von 16 Tönen.</p>',
-      melody:'MELODIE', sweep:'16tel + Sweep', back:'Jetzt werfen sie zurück: ausweichen!', hint:'Leertaste halten = Salve  ·  ← →  laufen',
+      melody:'MELODIE', sweep:'16tel + Sweep', back:'Jetzt werfen sie zurück: ausweichen!', hint:'Leertaste halten = Salve  ·  ← →  laufen', hintTouch:'Finger halten = Salve  ·  ziehen = laufen',
       style:'Stil', helpBtn:'? Steuerung', helpT:'Steuerung',
       help:'<p><b>Tastatur:</b> ← → oder A / D laufen · <b>Leertaste halten</b> = Salve · kurz drücken = ein Wurf · <b>P</b> oder <b>Esc</b> = Pause</p><p><b>Maus:</b> ins Spielfeld klicken und halten = Salve, dabei nach links oder rechts ziehen = laufen</p><p><b>Touch:</b> Finger halten und ziehen</p><h3>Gut zu wissen</h3><ul><li>Roter Schatten = dort landet ein fallender Schneemann</li><li>Ab Track 3 werfen sie zurück</li><li><b>DROP!</b> = ein neues Instrument kommt dazu</li><li>Musikstil oben wählbar: Techno, House, Hip-Hop</li></ul>',
-      gc:'Zählt Besuche und ein paar Spielereignisse anonym mit GoatCounter: keine Cookies, keine persönlichen Daten.',
+      gc:'Keine Cookies, keine persönlichen Daten. App zählt Besuche und Spielereignisse anonym mit GoatCounter.',
       browser:'Für Ton und flüssiges Spiel bitte einen aktuellen Browser verwenden (Chrome, Firefox, Safari, Edge).'},
     en:{track:'Track', score:'Score', lives:'Lives', grow:'Growing', bg:'Background', off:'Off', music:'Music', sfxOn:'Sounds on', sfxOff:'Sounds off', by:'by',
       start:'<ol><li><b>Move:</b> arrow keys ← → or drag your finger along the bottom.</li><li><b>Throw:</b> <b>hold</b> space or your finger for a salvo. A short tap throws once.</li><li><b>Watch out:</b> hit snowmen sometimes float down into the valley. The red shadow shows where they land. From track 3 on they throw back.</li></ol><p>Every snowman you destroy makes the music grow.</p>',
       go:"Let's go", pause:'Paused', pauseP:'<p>The game is waiting for you.</p>', resume:'Resume', overT:'Snowed in!', again:'Play again',
       overP:(w, sc, n) => '<p>You reached track ' + w + ' and scored ' + sc + ' points. The melody had ' + n + ' of 16 notes.</p>',
-      melody:'MELODY', sweep:'16ths + Sweep', back:'Now they throw back: dodge!', hint:'hold space = salvo  ·  ← →  move',
+      melody:'MELODY', sweep:'16ths + Sweep', back:'Now they throw back: dodge!', hint:'hold space = salvo  ·  ← →  move', hintTouch:'hold finger = salvo  ·  drag = move',
       style:'Style', helpBtn:'? Controls', helpT:'Controls',
       help:'<p><b>Keyboard:</b> ← → or A / D to move · <b>hold space</b> = salvo · short press = one throw · <b>P</b> or <b>Esc</b> = pause</p><p><b>Mouse:</b> click and hold on the field = salvo, drag left or right to move</p><p><b>Touch:</b> hold and drag your finger</p><h3>Good to know</h3><ul><li>Red shadow = a falling snowman lands there</li><li>From track 3 on they throw back</li><li><b>DROP!</b> = a new instrument joins</li><li>Pick the music style at the top: techno, house, hip-hop</li></ul>',
-      gc:'Counts visits and a few game events anonymously with GoatCounter: no cookies, no personal data.',
+      gc:'No cookies, no personal data. The app counts visits and game events anonymously with GoatCounter.',
       browser:'For sound and smooth play, please use a current browser (Chrome, Firefox, Safari, Edge).'}
   };
   let lang = 'de';
@@ -373,15 +373,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 
   /* ================= INPUT ================= */
   const cv = $('c'), g = cv.getContext('2d');
-  let holding = false;
+  let holding = false, touchMode = matchMedia('(pointer: coarse)').matches;   // finger or keyboard hint
   const toX = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; };
-  cv.addEventListener('pointerdown', e => { initAudio(); if (state !== 'play') return; holding = true; player.tx = toX(e); tryThrow(); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointerdown', e => { touchMode = e.pointerType === 'touch'; initAudio(); if (state !== 'play') return; holding = true; player.tx = toX(e); tryThrow(); cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => { if (holding) player.tx = toX(e); });
   const up = () => { holding = false; player.tx = null; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   addEventListener('keydown', e => {
     if (['ArrowLeft','ArrowRight','ArrowUp',' ','a','d'].includes(e.key)) e.preventDefault();
-    keys[e.key] = true; initAudio();
+    keys[e.key] = true; touchMode = false; initAudio();
     if ((e.key === ' ' || e.key === 'Enter') && state !== 'play' && !$('overlay').classList.contains('hide')) $('ovB').click();
     if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && !e.repeat){
       if (state === 'play') pause(); else if (state === 'paused') $('ovB').click();
@@ -632,7 +632,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
     }
     if (state === 'play' && wave === 1 && pops === 0 && !wide.matches){
       g.textAlign = 'center'; g.font = '600 17px system-ui, sans-serif'; g.fillStyle = '#33466a';
-      g.fillText(t('hint'), W / 2, H - 18);
+      g.fillText(t(touchMode ? 'hintTouch' : 'hint'), W / 2, H - 18);
     }
     if (dropT > 0){
       g.textAlign = 'center'; g.globalAlpha = Math.min(1, dropT / 25);
